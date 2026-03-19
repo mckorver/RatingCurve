@@ -1,0 +1,563 @@
+---
+title: "Rating curve Chase usBT version 1"
+author: "Maartje Korver"
+date: "November 14th, 2025"
+output: html_document
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+
+## NOTE: each calculation/analysis code block can be run for one ratingcurve (default),
+## two ratingcurves (one original, one shifted), or three ratingcurves (one original, two shifted).
+## Set each code block's options to eval = TRUE if you want to calculate a ratingcurve with shift(s)
+
+# Install and/or load packages
+#install.packages('ggplot2')
+#install.packages('plotly')
+#install.packages('tidyverse')
+#install.packages('stats')
+#install.packages('readxl')
+#install.packages('KScorrect')
+#install.packages('glue')
+
+library(ggplot2)
+library(plotly)
+library(tidyverse)
+library(stats)
+library(readxl)
+library(KScorrect)
+library(glue)
+
+github_folder = "K:/Github/"
+
+# Read functions
+source(glue("{github_folder}RatingCurve/assist_functions/selectspan.R"))
+source(glue("{github_folder}RatingCurve/assist_functions/interp1.R"))
+source(glue("{github_folder}RatingCurve/assist_functions/interp2.R"))
+source(glue("{github_folder}RatingCurve/assist_functions/HQ_unc.R"))
+source(glue("{github_folder}RatingCurve/assist_functions/CI_model_input.R"))
+source(glue("{github_folder}RatingCurve/assist_functions/CI.R"))
+
+## Set stage location name and rating curve version
+stage_name = "chase_usBT"
+version = "v1"
+
+## Set working directory
+knitr::opts_knit$set(root.dir = "K:/tire-toxin/data/RatingCurves")
+
+```
+
+```{r load_data, include=FALSE}
+
+## Load stage-discharge (meta)data
+HQ <- read_excel(glue("Metadata/{stage_name}_ratingcurve_metadata.xlsx"), sheet = glue("{version}"))
+HQ$Start_time <- strftime(HQ$Start_time, format="%H:%M:%S")
+HQ$End_time <- strftime(HQ$End_time, format="%H:%M:%S")
+HQ$Middle_peak_time <- strftime(HQ$Middle_peak_time, format="%H:%M:%S")
+
+# Add column with absolute Q uncertainty. 
+# Filter measurements that are indicated as 'Y' under 'Final_rating_curve'
+HQ <- HQ %>% 
+  mutate(Q_abs_unc = Q_rel_unc/100 * Q_meas) %>% 
+  filter(Final_rating_curve == 'Y') %>% 
+  arrange(Stage_avg)
+
+## Specify different dataframes for different shifts (if applicable). 
+HQ_rc1 <- HQ %>% 
+  filter(Shift %in% c(1, 2.1))
+```
+```{r load_data2, eval = FALSE, echo = FALSE, include=FALSE}
+HQ_rc2 <- HQ %>% 
+  filter(Shift %in% c(1, 2.2, 3.1))
+```
+```{r load_data3, eval = FALSE, echo = FALSE, include=FALSE}
+HQ_rc3 <- HQ %>% 
+  filter(Shift %in% c(1, 2.2, 3.2))
+```
+
+### Chase usBT watershed -- version 1
+
+_This document outlines the final rating curve plotting process, the decisions that were made and the results_
+
+#### Conclusions drawn from Stage-discharge data assessment
+
+**Describe shifts**  
+No shifts identified
+
+**Possible cause for shift**  
+Not applicable
+
+**Start date of shifts**  
+Not applicable
+
+**Were data points omitted?**  
+Yes, the Flowtracker meas of Oct 29th, 2024. It was taken at a different location (Chase US) and the measurement took almost 2 hours, which is suspect.
+
+**Other observations/comments**  
+The CFs used for measurements in November 2024 were determined in the lab and are very different from subsequent CFs determined in the field. After tests with newly created primary solutions, it is highly likely that the lab CFs were faulty. The November measurements were therefore recalculated with CFs performed in December or February.
+
+```{r define_span1, include = TRUE}
+
+# Define potential span widths
+Rating_rc1 <- selectspan(HQ_rc1,0.3,0.5,0.7)
+
+ggplotly(ggplot() +
+  geom_pointrange(data = HQ_rc1, aes(x = Stage_avg, y = Q_meas, ymin = Q_meas - Q_abs_unc, ymax = Q_meas + Q_abs_unc, Label = ID), size = 1) +
+  geom_line(data = Rating_rc1, aes(x = Stage_avg, y = Q_model, colour = smoothed)) +
+  theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]") + labs(title = "Loess fit - visual span selection"))
+
+```
+```{r define_span2, eval = FALSE, echo = FALSE, include = FALSE}
+
+# Define potential span widths
+Rating_rc2 <- selectspan(HQ_rc2,0.3,0.4,0.5)
+
+ggplotly(ggplot() +
+  geom_pointrange(data = HQ_rc2, aes(x = Stage_avg, y = Q_meas, ymin = Q_meas - Q_abs_unc, ymax = Q_meas + Q_abs_unc, Label = ID), size = 1) +
+  geom_line(data = Rating_rc2, aes(x = Stage_avg, y = Q_model, colour = smoothed)) +
+  theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]") + labs(title = "Loess fit - visual span selection"))
+
+```
+```{r define_span3, eval = FALSE, echo = FALSE, include = FALSE}
+
+# Define potential span widths
+Rating_rc3 <- selectspan(HQ_rc3,0.3,0.4,0.5)
+
+ggplotly(ggplot() +
+  geom_pointrange(data = HQ_rc3, aes(x = Stage_avg, y = Q_meas, ymin = Q_meas - Q_abs_unc, ymax = Q_meas + Q_abs_unc, Label = ID), size = 1) +
+  geom_line(data = Rating_rc3, aes(x = Stage_avg, y = Q_model, colour = smoothed)) +
+  theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]") + labs(title = "Loess fit - visual span selection"))
+
+```
+
+#### Loess fit with visual span width selection
+
+Select the span width that does not overfit (span width too small) nor underfit (span width too large) the data.
+
+Span_a = 0.3  
+Span_b = 0.5  
+Span_c = 0.7  
+
+Span width chosen = **span_b**     
+
+```{r choose_span1, include = FALSE}
+## Enter chosen span width (span_a, span_b or span_c)
+Rating_rc1 <- Rating_rc1 %>% 
+  filter(smoothed == 'span_b') %>% 
+  select(Stage_avg, Q_model)
+
+## Enter span width value
+Span_rc1 <- 0.5
+
+```
+```{r choose_span2, eval = FALSE, echo = FALSE, include = FALSE}
+## Enter chosen span width (span_a, span_b or span_c)
+Rating_rc2 <- Rating_rc2 %>% 
+  filter(smoothed == 'span_b') %>% 
+  select(Stage_avg, Q_model)
+
+## Enter span width value
+Span_rc2 <- 0.4
+
+```
+```{r choose_span3, eval = FALSE, echo = FALSE, include = FALSE}
+## Enter chosen span width (span_a, span_b or span_c)
+Rating_rc3 <- Rating_rc3 %>% 
+  filter(smoothed == 'span_b') %>% 
+  select(Stage_avg, Q_model)
+
+## Enter span width value
+Span_rc3 <- 0.4
+
+```
+
+```{r interp1, include = FALSE}
+# Interpolate modelled Q values for each mm of stage
+
+Rating_interp_rc1 <- interp1(Rating_rc1)
+names(Rating_interp_rc1) <- c("Stage_avg", "Q_model")
+
+```
+```{r interp2, eval = FALSE, echo = FALSE, include = FALSE}
+# Interpolate modelled Q values of rc2 for each mm of stage 
+Rating_interp_rc2 <- interp1(Rating_rc2)
+names(Rating_interp_rc2) <- c("Stage_avg", "Q_model")
+
+```
+```{r interp3, eval = FALSE, echo = FALSE, include = FALSE}
+# Interpolate modelled Q values of rc3 for each mm of stage
+Rating_interp_rc3 <- interp1(Rating_rc3)
+names(Rating_interp_rc3) <- c("Stage_avg", "Q_model")
+
+```
+
+#### Extrapolation of curve to minimum and maximum stage {.tabset}
+
+Minimum and maximum stages were measured on:
+
+| Stage [cm]| Date recorded |
+|:----------|:--------------|
+|   3       |   2025-09-25  |
+|   163     |   2024-12-18  |
+
+Shape/equation used for extrapolation to minimum stage: **power law equation** (darkgreen line)
+
+Shape/equation used for extrapolation to maximum stage: **power law equation** (blue line)
+
+*Additional information*:  
+The extrapolation to maximum stage was based on a power law equation that was plotted on all measurements. The best fit (i.e., smooth transition from loess fit) assumes h0 = 11.5 cm.
+
+The extrapolation to minimum stage was based on a power law equation that was plotted on all measurements. The best fit (i.e., smooth transition from loess fit) assumes h0 = 0 cm. In reality, the height of the sensor above the deepest point in the stream bed is between 10 and 20 cm below sensor. 
+
+```{r extrap1, include = TRUE}
+# extrap high Q
+h0=11.5 # Set the expected h0 (stage at which discharge is 0) in cm
+HQ_high <- HQ_rc1 %>% 
+  mutate(Stage_log = log(Stage_avg - h0)) %>% 
+  mutate(Q_log = log(Q_meas)) 
+  #filter(Stage_avg > 56)
+model <- lm(Q_log ~ Stage_log, data = HQ_high)
+a = summary(model)$coefficients[1]
+b = summary(model)$coefficients[2]
+exp_high_rc1 = data.frame(Stage_avg = seq(from = min(Rating_interp_rc1$Stage_avg), to = 163.0, by = .1)) %>% 
+  mutate(Q_model_exp_high = exp(a) * (Stage_avg-h0)^b)
+
+# extrap low Q
+h0=0 # Set the expected h0 (stage at which discharge is 0) in cm
+HQ_low <- HQ_rc1 %>% 
+  mutate(Stage_log = log(Stage_avg - h0)) %>% 
+  mutate(Q_log = log(Q_meas)) %>% 
+  filter(Stage_avg < 56)
+model <- lm(Q_log ~ Stage_log, data = HQ_low)
+a = summary(model)$coefficients[1]
+b = summary(model)$coefficients[2]
+exp_low_rc1 = data.frame(Stage_avg = seq(from = 3.0, to = max(Rating_interp_rc1$Stage_avg), by = .1)) %>% 
+  mutate(Q_model_exp_low = exp(a) * (Stage_avg-h0)^b)
+
+remove(model,h0,a,b)
+ggplotly(ggplot() +
+  geom_pointrange(data = HQ_rc1, aes(x = Stage_avg, y = Q_meas, ymin = Q_meas - Q_abs_unc, ymax = Q_meas + Q_abs_unc, Label = ID), size = 1) +
+  geom_line(data = exp_high_rc1, aes(x = Stage_avg, y = Q_model_exp_high), color = "blue") + 
+  geom_line(data = exp_low_rc1, aes(x = Stage_avg, y = Q_model_exp_low), color = "darkgreen") +
+  geom_line(data = Rating_interp_rc1, aes(x = Stage_avg, y = Q_model), color = "black") +
+  theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]") + labs(title = "Exponential fit"))
+```
+```{r extrap2, eval = FALSE, echo = FALSE, include = FALSE}
+# extrap high Q for rc2
+h0=11.5 # Set the expected h0 (stage at which discharge is 0) in cm
+HQ_high <- HQ_rc2 %>% 
+  mutate(Stage_log = log(Stage_avg - h0)) %>% 
+  mutate(Q_log = log(Q_meas))
+  #filter(Stage_avg > 15)
+model <- lm(Q_log ~ Stage_log, data = HQ_high)
+a = summary(model)$coefficients[1]
+b = summary(model)$coefficients[2]
+exp_high_rc1 = data.frame(Stage_avg = seq(from = min(Rating_interp_rc1$Stage_avg), to = 163.0, by = .1)) %>% 
+  mutate(Q_model_exp_high = exp(a) * (Stage_avg-h0)^b)
+
+# extrap low Q
+h0=0 # Set the expected h0 (stage at which discharge is 0) in cm
+HQ_low <- HQ_rc2 %>% 
+  mutate(Stage_log = log(Stage_avg - h0)) %>% 
+  mutate(Q_log = log(Q_meas)) %>% 
+  filter(Stage_avg < 56)
+model <- lm(Q_log ~ Stage_log, data = HQ_low)
+a = summary(model)$coefficients[1]
+b = summary(model)$coefficients[2]
+exp_low_rc1 = data.frame(Stage_avg = seq(from = 3.0, to = max(Rating_interp_rc1$Stage_avg), by = .1)) %>% 
+  mutate(Q_model_exp_low = exp(a) * (Stage_avg-h0)^b)
+
+remove(model,h0,a,b)
+ggplotly(ggplot() +
+  geom_pointrange(data = HQ_rc2, aes(x = Stage_avg, y = Q_meas, ymin = Q_meas - Q_abs_unc, ymax = Q_meas + Q_abs_unc, Label = ID), size = 1) +
+  geom_line(data = exp_high_rc2, aes(x = Stage_avg, y = Q_model_exp_high), color = "blue") + 
+  geom_line(data = exp_low_rc2, aes(x = Stage_avg, y = Q_model_exp_low), color = "darkgreen") +
+  geom_line(data = Rating_interp_rc2, aes(x = Stage_avg, y = Q_model), color = "black") +
+  theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]") + labs(title = "Exponential fit"))
+```
+```{r extrap3, eval = FALSE, echo = FALSE, include = FALSE}
+# extrap high Q for rc3
+h0=11.5 # Set the expected h0 (stage at which discharge is 0) in cm
+HQ_high <- HQ_rc3 %>% 
+  mutate(Stage_log = log(Stage_avg - h0)) %>% 
+  mutate(Q_log = log(Q_meas))
+  #filter(Stage_avg > 15)
+model <- lm(Q_log ~ Stage_log, data = HQ_high)
+a = summary(model)$coefficients[1]
+b = summary(model)$coefficients[2]
+exp_high_rc1 = data.frame(Stage_avg = seq(from = min(Rating_interp_rc1$Stage_avg), to = 163.0, by = .1)) %>% 
+  mutate(Q_model_exp_high = exp(a) * (Stage_avg-h0)^b)
+
+# extrap low Q
+h0=0 # Set the expected h0 (stage at which discharge is 0) in cm
+HQ_low <- HQ_rc3 %>% 
+  mutate(Stage_log = log(Stage_avg - h0)) %>% 
+  mutate(Q_log = log(Q_meas)) %>% 
+  filter(Stage_avg < 56)
+model <- lm(Q_log ~ Stage_log, data = HQ_low)
+a = summary(model)$coefficients[1]
+b = summary(model)$coefficients[2]
+exp_low_rc1 = data.frame(Stage_avg = seq(from = 3.0, to = max(Rating_interp_rc1$Stage_avg), by = .1)) %>% 
+  mutate(Q_model_exp_low = exp(a) * (Stage_avg-h0)^b)
+
+remove(model,h0,a,b)
+ggplotly(ggplot() +
+  geom_pointrange(data = HQ_rc3, aes(x = Stage_avg, y = Q_meas, ymin = Q_meas - Q_abs_unc, ymax = Q_meas + Q_abs_unc, Label = ID), size = 1) +
+  geom_line(data = exp_high_rc3, aes(x = Stage_avg, y = Q_model_exp_high), color = "blue") + 
+  geom_line(data = exp_low_rc3, aes(x = Stage_avg, y = Q_model_exp_low), color = "darkgreen") +
+  geom_line(data = Rating_interp_rc3, aes(x = Stage_avg, y = Q_model), color = "black") +
+  theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]") + labs(title = "Exponential fit"))
+```
+
+```{r add_extrap1, include = FALSE}
+# Add extrap_values to Rating
+exp_high_rc1 <- exp_high_rc1 %>% 
+  rename(Q_model = Q_model_exp_high) %>% 
+  filter(Stage_avg > max(Rating_interp_rc1$Stage_avg))
+exp_low_rc1 <- exp_low_rc1 %>% 
+  rename(Q_model = Q_model_exp_low) %>% 
+  filter(Stage_avg < min(Rating_interp_rc1$Stage_avg))
+
+Rating_interp_extrap_rc1 <- bind_rows(bind_rows(exp_low_rc1,Rating_interp_rc1), exp_high_rc1)
+
+```
+```{r add_extrap2, eval = FALSE, echo = FALSE, include = FALSE}
+# Add extrap_values to Rating
+exp_high_rc2 <- exp_high_rc2 %>% 
+  rename(Q_model = Q_model_exp_high) %>% 
+  filter(Stage_avg > max(Rating_interp_rc2$Stage_avg))
+exp_low_rc2 <- exp_low_rc2 %>% 
+  rename(Q_model = Q_model_exp_low) %>% 
+  filter(Stage_avg < min(Rating_interp_rc2$Stage_avg))
+
+Rating_interp_extrap_rc2 <- bind_rows(bind_rows(exp_low_rc2,Rating_interp_rc2), exp_high_rc2)
+
+```
+```{r add_extrap3, eval = FALSE, echo = FALSE, include = FALSE}
+# Add extrap_values to Rating
+exp_high_rc3 <- exp_high_rc3 %>% 
+  rename(Q_model = Q_model_exp_high) %>% 
+  filter(Stage_avg > max(Rating_interp_rc3$Stage_avg))
+exp_low_rc3 <- exp_low_rc3 %>% 
+  rename(Q_model = Q_model_exp_low) %>% 
+  filter(Stage_avg < min(Rating_interp_rc3$Stage_avg))
+
+Rating_interp_extrap_rc3 <- bind_rows(bind_rows(exp_low_rc3,Rating_interp_rc3), exp_high_rc3)
+
+```
+
+```{r CI1, include = FALSE}
+
+## Set variables
+n <- 500 # Determine number of loess regressions for CI plotting - Coxon et al. (2015) suggests 500
+Expand <- 1 # Define Expand value (Expansion of qmixnorm() in CI.R). Default is 1. If CI.R produces NaN values, decrease value. Choose largest number that does not produce NaN values.
+unc_low <- 2000 # uncertainty in % for the extrapolated low part of curve
+unc_high <- 6 # uncertainty in % for the extrapolated high part of curve
+
+# Calculate Q_meas uncertainty taking into account uncertainty in stage and create dataframe with Stage_avg, Q_meas and Q_H_abs_unc
+HQ_unc_rc1 <- HQ_unc(HQ_rc1, Rating_rc1, Rating_interp_extrap_rc1)
+
+# Prepare n number of H-Q datasets, sampled from Q, Q_max, Q_min, H, H_max, H_min
+CI_model_input <- CI_model_input(HQ_unc_rc1, n, HQ_rc1)
+
+# Calculate 95% CI
+CI <- CI(CI_model_input,n,Span_rc1,Expand)
+
+# Create dataframe with Stage_avg, Q_model, Max_CI and Min_CI
+RatingCI_rc1 <- bind_cols(Rating_rc1, CI)
+
+# Interpolate values
+RatingCI_interp_rc1 <- interp2(RatingCI_rc1)
+
+## Add estimates for Max_CI and Min_CI of the extrapolated parts.
+exp_low_rc1 <- exp_low_rc1 %>% 
+  mutate(Max_CI = Q_model + ((unc_low/100)*Q_model)) %>% 
+  mutate(Min_CI = ifelse(Q_model - ((unc_low/100)*Q_model) >= 0, Q_model - ((unc_low/100)*Q_model), 0))
+exp_high_rc1 <- exp_high_rc1 %>% 
+  mutate(Max_CI = Q_model + ((unc_high/100)*Q_model)) %>% 
+  mutate(Min_CI = Q_model - ((unc_high/100)*Q_model))
+
+RatingCI_interp_extrap_rc1 <- bind_rows(bind_rows(exp_low_rc1,RatingCI_interp_rc1),exp_high_rc1)
+```
+```{r CI2, eval = FALSE, echo = FALSE, include = FALSE}
+
+## Set variables
+n <- 500 # Determine number of loess regressions for CI plotting - Coxon et al. (2015) suggests 500
+Expand <- 1 # Define Expand value (Expansion of qmixnorm() in CI.R). Default is 1. If CI.R produces NaN values, decrease value. Choose largest number that does not produce NaN values.
+unc_low <- 85 # uncertainty in % for the extrapolated low part of curve
+unc_high <- 6 # uncertainty in % for the extrapolated high part of curve
+
+# Calculate Q_meas uncertainty taking into account uncertainty in stage and create dataframe with Stage_avg, Q_meas and Q_H_abs_unc
+HQ_unc_rc2 <- HQ_unc(HQ_rc2, Rating_rc2, Rating_interp_extrap_rc2)
+
+# Prepare n number of H-Q datasets, sampled from Q, Q_max, Q_min, H, H_max, H_min
+CI_model_input <- CI_model_input(HQ_unc_rc2, n, HQ_rc2)
+
+# Calculate 95% CI
+CI <- CI(CI_model_input,n,Span_rc2,Expand)
+
+# Create dataframe with Stage_avg, Q_model, Max_CI and Min_CI
+RatingCI_rc2 <- bind_cols(Rating_rc2, CI)
+
+# Interpolate values
+RatingCI_interp_rc2 <- interp2(RatingCI_rc2)
+
+## Add estimates for Max_CI and Min_CI of the extrapolated parts of the rating curve to the extrap_values.csv file (determined by 'unc' value).
+exp_low_rc2 <- exp_low_rc2 %>% 
+  mutate(Max_CI = Q_model + ((unc_low/100)*Q_model)) %>% 
+  mutate(Min_CI = ifelse(Q_model - ((unc_low/100)*Q_model) >= 0, Q_model - ((unc_low/100)*Q_model), 0))
+exp_high_rc2 <- exp_high_rc2 %>% 
+  mutate(Max_CI = Q_model + ((unc_high/100)*Q_model)) %>% 
+  mutate(Min_CI = Q_model - ((unc_high/100)*Q_model))
+
+RatingCI_interp_extrap_rc2 <- bind_rows(bind_rows(exp_low_rc2,RatingCI_interp_rc2),exp_high_rc2)
+```
+```{r CI3, eval = FALSE, echo = FALSE, include = FALSE}
+
+## Set variables
+n <- 500 # Determine number of loess regressions for CI plotting - Coxon et al. (2015) suggests 500
+Expand <- 1 # Define Expand value (Expansion of qmixnorm() in CI.R). Default is 1. If CI.R produces NaN values, decrease value. Choose largest number that does not produce NaN values.
+unc_low <- 85 # uncertainty in % for the extrapolated low part of curve
+unc_high <- 6 # uncertainty in % for the extrapolated high part of curve
+
+# Calculate Q_meas uncertainty taking into account uncertainty in stage and create dataframe with Stage_avg, Q_meas and Q_H_abs_unc
+HQ_unc_rc3 <- HQ_unc(HQ_rc3, Rating_rc3, Rating_interp_extrap_rc3)
+
+# Prepare n number of H-Q datasets, sampled from Q, Q_max, Q_min, H, H_max, H_min
+CI_model_input <- CI_model_input(HQ_unc_rc3, n, HQ_rc3)
+
+# Calculate 95% CI
+CI <- CI(CI_model_input,n,Span_rc3,Expand)
+
+# Create dataframe with Stage_avg, Q_model, Max_CI and Min_CI
+RatingCI_rc3 <- bind_cols(Rating_rc3, CI)
+
+# Interpolate values
+RatingCI_interp_rc3 <- interp2(RatingCI_rc3)
+
+## Add estimates for Max_CI and Min_CI of the extrapolated parts of the rating curve to the extrap_values.csv file (determined by 'unc' value).
+exp_low_rc3 <- exp_low_rc3 %>% 
+  mutate(Max_CI = Q_model + ((unc_low/100)*Q_model)) %>% 
+  mutate(Min_CI = ifelse(Q_model - ((unc_low/100)*Q_model) >= 0, Q_model - ((unc_low/100)*Q_model), 0))
+exp_high_rc3 <- exp_high_rc3 %>% 
+  mutate(Max_CI = Q_model + ((unc_high/100)*Q_model)) %>% 
+  mutate(Min_CI = Q_model - ((unc_high/100)*Q_model))
+
+RatingCI_interp_extrap_rc3 <- bind_rows(bind_rows(exp_low_rc3,RatingCI_interp_rc3),exp_high_rc3)
+```
+#### Confidence intervals
+
+* Uncertainties of Q measurements are adapted by including stage uncertainty
+* 500 datasets are created with randomly chosen Q_meas, Q + unc or Q - unc for each stage value
+* 500 loess regressions are run using these randomized datasets
+* 95% CI of 500 regression results are calculated
+* Confidence intervals of the extrapolated part of the rating curve are estimated to be 2,000% and 6% of modelled discharge for low and high values, respectively.
+
+#### Final rating curve
+
+Results are stored in: __tire-toxin/data/RatingCurves__
+
+```{r finish1, include=TRUE}
+### TEMPORARY THIS IS TO CORRECT a FUNKY LOOKING CI at low STAGES!!!!!
+temp <- RatingCI_interp_extrap_rc1 %>% 
+  filter(Stage_avg == 11.0 | Stage_avg == 33.4) %>% 
+  select(Stage_avg, Max_CI)
+temp <- as.data.frame(approx(temp$Stage_avg, temp$Max_CI, method = "linear", n = ((max(temp$Stage_avg)*10 + 1)- (min(temp$Stage_avg)*10))))
+colnames(temp) <- c('Stage_avg','Max_CI2')
+temp <- temp %>% 
+  mutate(Stage_avg = round(Stage_avg, digits = 1))
+RatingCI_interp_extrap_rc1 <- RatingCI_interp_extrap_rc1 %>% 
+  mutate(Stage_avg = round(Stage_avg, digits = 1))
+merged <- merge(RatingCI_interp_extrap_rc1,temp,by = 'Stage_avg',all.x = T)
+merged <- merged %>% 
+  mutate(Max_CI = ifelse(is.na(Max_CI2),Max_CI,Max_CI2)) %>% 
+  select(-Max_CI2)
+RatingCI_interp_extrap_rc1 <- merged
+
+## Adapt watershed name and version number and write data
+write_csv(RatingCI_interp_extrap_rc1,glue("{stage_name}_ratingcurve_{version}.csv"))
+write_csv(HQ_rc1,glue("{stage_name}_stagedischarge_{version}.csv"))
+
+# Re-organizing dataframe for plotting
+Q_meas <- cbind(HQ_rc1$Stage_avg,HQ_unc_rc1)
+colnames(Q_meas)[1] <- "Stage_avg"
+
+## Plot rating curve displaying CI and measurement uncertainties. Adapt plot title.
+ggplotly(ggplot() + 
+  geom_ribbon(data = RatingCI_interp_extrap_rc1, aes(x = Stage_avg, ymin = Min_CI, ymax = Max_CI), fill = "grey") +
+  geom_pointrange(data = Q_meas, aes(x = Stage_avg, y = Q_meas, ymin = Q_min, ymax = Q_max), size = 1) +
+  geom_line(data = RatingCI_interp_extrap_rc1, aes(x = Stage_avg, y = Q_model), colour = "#333333") +
+  theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]") + labs(title = glue("{stage_name} - Rating curve {version}")))
+
+```
+```{r finish2, eval = FALSE, echo = FALSE, include=TRUE}
+## Combine the rating curves of both shifts
+RatingCI_interp_extrap_rc1 <- RatingCI_interp_extrap_rc1 %>% 
+  mutate(Rating = 1)
+RatingCI_interp_extrap_rc2 <- RatingCI_interp_extrap_rc2 %>% 
+  mutate(Rating = 2)
+RatingCI = rbind(RatingCI_interp_extrap_rc1,RatingCI_interp_extrap_rc2)
+
+## Adapt watershed name and version number and write data
+write_csv(RatingCI,glue("{stage_name}_ratingcurve_{version}.csv"))
+write_csv(HQ,glue("{stage_name}_stagedischarge_{version}.csv"))
+
+# Re-organizing dataframe for plotting
+HQ_unc = rbind(HQ_unc_rc1,HQ_unc_rc2)
+Q_meas <- cbind(HQ$Stage_avg,HQ_unc)
+colnames(Q_meas)[1] <- "Stage_avg"
+
+## Plot rating curve displaying CI and measurement uncertainties. Adapt plot title.
+ggplotly(ggplot() + 
+  geom_ribbon(data = RatingCI_interp_extrap_rc1, aes(x = Stage_avg, ymin = Min_CI, ymax = Max_CI), fill = "grey") +
+  geom_ribbon(data = RatingCI_interp_extrap_rc2, aes(x = Stage_avg, ymin = Min_CI, ymax = Max_CI), fill = "#ffb09c") +
+  geom_pointrange(data = Q_meas, aes(x = Stage_avg, y = Q_meas, ymin = Q_min, ymax = Q_max), size = 1) +
+  geom_line(data = RatingCI_interp_extrap_rc1, aes(x = Stage_avg, y = Q_model), colour = "#333333") +
+  geom_line(data = RatingCI_interp_extrap_rc2, aes(x = Stage_avg, y = Q_model), colour = "#FF0000") +
+  theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]") + labs(title = glue("{stage_name} - Rating curve {version}"))
+
+```
+```{r finish3, eval = FALSE, echo = FALSE, include=TRUE}
+## Combine the rating curves of all three shifts
+RatingCI_interp_extrap_rc1 <- RatingCI_interp_extrap_rc1 %>% 
+  mutate(Rating = 1)
+RatingCI_interp_extrap_rc2 <- RatingCI_interp_extrap_rc2 %>% 
+  mutate(Rating = 2)
+RatingCI_interp_extrap_rc3 <- RatingCI_interp_extrap_rc3 %>% 
+  mutate(Rating = 3)
+RatingCI = rbind(rbind(RatingCI_interp_extrap_rc1,RatingCI_interp_extrap_rc2),RatingCI_interp_extrap_rc3)
+
+## Adapt watershed name and version number and write data
+write_csv(RatingCI,glue("{stage_name}_ratingcurve_{version}.csv"))
+write_csv(HQ,glue("{stage_name}_stagedischarge_{version}.csv"))
+
+# Re-organizing dataframe for plotting
+HQ_unc = rbind(rbind(HQ_unc_rc1,HQ_unc_rc2),HQ_unc_rc3)
+Q_meas <- cbind(HQ$Stage_avg,HQ_unc)
+colnames(Q_meas)[1] <- "Stage_avg"
+
+## Plot rating curve displaying CI and measurement uncertainties. Adapt plot title.
+ggplotly(ggplot() + 
+  geom_ribbon(data = RatingCI_interp_extrap_rc1, aes(x = Stage_avg, ymin = Min_CI, ymax = Max_CI), fill = "grey") +
+  geom_ribbon(data = RatingCI_interp_extrap_rc2, aes(x = Stage_avg, ymin = Min_CI, ymax = Max_CI), fill = "#ffb09c") +
+  geom_ribbon(data = RatingCI_interp_extrap_rc3, aes(x = Stage_avg, ymin = Min_CI, ymax = Max_CI), fill = "#b5e2ff") +
+  geom_pointrange(data = Q_meas, aes(x = Stage_avg, y = Q_meas, ymin = Q_min, ymax = Q_max), size = 1) +
+  geom_line(data = RatingCI_interp_extrap_rc1, aes(x = Stage_avg, y = Q_model), colour = "#333333") +
+  geom_line(data = RatingCI_interp_extrap_rc2, aes(x = Stage_avg, y = Q_model), colour = "#FF0000") +
+  geom_line(data = RatingCI_interp_extrap_rc3, aes(x = Stage_avg, y = Q_model), colour = "#0000FF") +
+  theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]") + labs(title = glue("{stage_name} - Rating curve {version}"))
+
+```
+
+ggplot() + 
+  geom_ribbon(data = RatingCI_interp_extrap_rc1, aes(x = Stage_avg, ymin = Min_CI, ymax = Max_CI), fill = "grey") +
+  geom_pointrange(data = Q_meas, aes(x = Stage_avg, y = Q_meas, ymin = Q_min, ymax = Q_max), size = 0.8) +
+  geom_line(data = RatingCI_interp_extrap_rc1, aes(x = Stage_avg, y = Q_model), colour = "#333333") +
+  theme_bw() + xlab("Water level (cm)") + ylab("Discharge (m\u00b3/s)") + labs(title = "Rating curve") +
+  theme(panel.grid = element_blank(),
+        plot.title = element_text(size = 20),
+        axis.title = element_text(colour = "black", size = 18),
+        axis.text = element_text(colour = "black", size = 16))
+ggsave(glue("K:/tire-toxin/figures/{stage_name}_ratingcurve_{version}_example.png"), width = 5, height = 4)
+

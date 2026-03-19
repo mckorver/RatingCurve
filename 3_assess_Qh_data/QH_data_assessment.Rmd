@@ -1,0 +1,193 @@
+---
+title: "Assess stage-discharge data Chase usBT"
+author: "Maartje Korver"
+date: "September 16th, 2025"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE)
+
+## Install and/or load packages
+#install.packages('ggplot2')
+#install.packages('plotly')
+#install.packages('tidyverse')
+#install.packages('readxl')
+#install.packages('glue')
+
+library(ggplot2)
+library(plotly)
+library(tidyverse)
+library(readxl)
+library(glue)
+
+## Set working directory
+knitr::opts_knit$set(root.dir = "K:/tire-toxin/data/RatingCurves")
+
+## Set stage location name, version, and previous version
+stage_name = "chase_usBT"
+version = "v1"
+old_version = "v0"
+
+```
+
+```{r load_data, include = FALSE}
+
+## Load stage-discharge (meta)data
+HQ <- read_excel(glue("Metadata/{stage_name}_ratingcurve_metadata.xlsx"), sheet = glue("{version}"))
+
+## Load the rating curve lookup table of the previous rating curve version.
+ratingcurve_old <- read_csv(glue("{stage_name}_ratingcurve_{old_version}.csv"))
+
+## Add column with absolute Q uncertainty. 
+## Filter measurements that are indicated as 'Y' under 'Final_rating_curve'
+HQ <- HQ %>% 
+  mutate(Q_abs_unc = Q_rel_unc/100 * Q_meas) %>% 
+  filter(Final_rating_curve == 'Y')
+
+## IF APPLICABLE Create separate dataframes for different rating shifts
+#ratingcurve_old_rc1 <- ratingcurve_old %>%
+  #filter(Shift == '1')
+#ratingcurve_old_rc2 <- ratingcurve_old %>%
+  #filter(Shift == '2')
+#ratingcurve_old_rc2 <- ratingcurve_old %>%
+  #filter(Shift == '3')
+
+## Create dataframes filtered for old or new storm events
+HQ_newstorm <- HQ %>% 
+  filter(Old_new == 'New')
+HQ_oldstorm <- HQ %>% 
+  filter(Old_new == 'Old')
+
+## Create dataframes calculating residuals of Q_meas and Q_model
+resid_new <- HQ_newstorm %>% 
+  mutate(Stage_avg = round(Stage_avg, digits = 1)) %>% 
+  select(Stage_avg, Q_meas)
+resid_old <- HQ_oldstorm %>% 
+  mutate(Stage_avg = round(Stage_avg, digits = 1)) %>% 
+  select(Stage_avg, Q_meas)
+
+resid_new <- merge(resid_new, ratingcurve_old, by.x = 'Stage_avg')
+resid_old <- merge(resid_old, ratingcurve_old, by.x = 'Stage_avg')
+
+resid_new <- resid_new %>% 
+  mutate(resid_new = Q_meas - Q_model)
+resid_old <- resid_old %>% 
+  mutate(resid_old = Q_meas - Q_model)
+
+```
+
+### Chase usBT -- version 1
+
+_The plots in this document are for assessment of stage-discharge measurements and identification of rating curve shifts. For detailed measurement information see the metadata spreadsheet located at 'tire-toxin/data/RatingCurves/Metadata'_
+
+This is rating curve version 1. The stage-discharge measurements taken in Nov 2024 were originally calculated with a different CF. Those measurements and a rating curve calculated from only those measurements are here displayed as "old" and named "v0". This provides a means to assess the rating curve shift caused by updated CF values. 
+
+* `r nrow(HQ_newstorm)` new discharge measurements were taken since the last rating curve update, from `r (max(HQ_newstorm$Event_no)-min(HQ_newstorm$Event_no)+1)` different storm events.
+* Total number of discharge measurements = `r nrow(HQ)`
+
+#### Overview
+
+```{r new_vs_old, include=TRUE}
+## If rating curve has shifted previously, uncomment the 'geom_line' commands for rc1, rc2, rc3, and comment out the 'geom_line' for 'ratingcurve_old'.
+
+ggplot() + 
+#  geom_line(data = ratingcurve_old_rc1, aes(x = Stage_avg, y = Q_model)) + 
+#  geom_line(data = ratingcurve_old_rc2, aes(x = Stage_avg, y = Q_model)) +
+# geom_line(data = ratingcurve_old_rc3, aes(x = Stage_avg, y = Q_model)) +  
+  geom_line(data = ratingcurve_old, aes(x = Stage_avg, y = Q_model)) + 
+  geom_point(data = HQ, aes(x = Stage_avg, y = Q_meas, fill = Old_new), shape = 21, size = 2) + 
+  theme_bw() + scale_x_continuous(minor_breaks = seq(0, 200, 10)) + facet_grid(Old_new ~ .) + guides(fill = "none") + xlab("Stage [cm]") + ylab("Discharge [m3/s]")
+
+```
+
+#### Zoom plots {.tabset}
+
+##### New vs. old
+```{r new_vs_old_2, include=TRUE}
+## If rating curve has shifted previously, uncomment the 'geom_line' commands for rc1, rc2, rc3, and comment out the 'geom_line' for 'ratingcurve_old'.
+
+ggplotly(ggplot() + 
+#  geom_line(data = ratingcurve_old_rc1, aes(x = Stage_avg, y = Q_model)) + 
+#  geom_line(data = ratingcurve_old_rc2, aes(x = Stage_avg, y = Q_model)) + 
+#  geom_line(data = ratingcurve_old_rc3, aes(x = Stage_avg, y = Q_model)) + 
+  geom_line(data = ratingcurve_old, aes(x = Stage_avg, y = Q_model)) + 
+  geom_pointrange(data = HQ, aes(x = Stage_avg, y = Q_meas, ymin = Q_meas - Q_abs_unc, ymax = Q_meas + Q_abs_unc, color = Old_new, Label = ID), size = 1.5) + 
+  theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]"))
+
+```
+
+##### Storm events
+```{r new_storm, include=TRUE}
+## If rating curve has shifted previously, uncomment the 'geom_line' commands for rc1, rc2, rc3, and comment out the 'geom_line' for 'ratingcurve_old'.
+
+ggplotly(ggplot() +
+#  geom_line(data = ratingcurve_old_rc1, aes(x = Stage_avg, y = Q_model)) + 
+#  geom_line(data = ratingcurve_old_rc2, aes(x = Stage_avg, y = Q_model)) + 
+#  geom_line(data = ratingcurve_old_rc3, aes(x = Stage_avg, y = Q_model)) + 
+  geom_line(data = ratingcurve_old, aes(x = Stage_avg, y = Q_model)) + 
+  geom_point(data = HQ_newstorm, aes(x = Stage_avg, y = Q_meas, fill = factor(Event_no), Label = ID), shape = 21, size = 2) + 
+  theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]") + labs(fill = 'Storm event no.'))
+
+```
+
+##### Water Year
+```{r shifts, include=TRUE}
+## If rating curve has shifted previously, uncomment the 'geom_line' commands for rc1, rc2, rc3, and comment out the 'geom_line' for 'ratingcurve_old'.
+
+ggplotly(ggplot() +
+#  geom_line(data = ratingcurve_old_rc1, aes(x = Stage_avg, y = Q_model)) + 
+#  geom_line(data = ratingcurve_old_rc2, aes(x = Stage_avg, y = Q_model)) + 
+#  geom_line(data = ratingcurve_old_rc3, aes(x = Stage_avg, y = Q_model)) + 
+  geom_line(data = ratingcurve_old, aes(x = Stage_avg, y = Q_model)) + 
+  geom_point(data = HQ, aes(x = Stage_avg, y = Q_meas, fill = factor(WTY), Label = ID), shape = 21, size = 2) + 
+  theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]") + labs(fill = 'WTY'))
+
+```
+
+##### Hysteresis
+```{r hysteresis, include=TRUE}
+## If rating curve has shifted previously, uncomment the 'geom_line' commands for rc1, rc2, rc3, and comment out the 'geom_line' for 'ratingcurve_old'.
+
+ggplotly(ggplot() +
+#  geom_line(data = ratingcurve_old_rc1, aes(x = Stage_avg, y = Q_model)) + 
+#  geom_line(data = ratingcurve_old_rc2, aes(x = Stage_avg, y = Q_model)) + 
+#  geom_line(data = ratingcurve_old_rc3, aes(x = Stage_avg, y = Q_model)) + 
+  geom_line(data = ratingcurve_old, aes(x = Stage_avg, y = Q_model)) + 
+  geom_point(data = HQ, aes(x = Stage_avg, y = Q_meas, fill = Stage_delta, Label = ID), shape = 21, size = 2) + 
+  theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]") + labs(fill = 'Falling or rising limb'))
+
+```
+
+#### Did Rating curve shift? {.tabset}
+
+_To assess whether the rating curve has shifted (objectively), the residuals (Q_meas - Q_model) of the discharge measurements to the old rating curve model are assessed. If the mean of all residuals is larger then the mean of all absolute measurement uncertainties, a new shift in the rating curve should be considered._
+
+##### Old
+```{r resid_old, include = TRUE}
+cols <- c("Q_resid" = "black", "mean Q_abs_unc" = "grey","mean Q_resid" = "red")
+
+ggplot() + 
+  geom_line(data = resid_old, aes(x = Stage_avg, y = resid_old, color = "Q_resid")) +
+  geom_point(data = resid_old, aes(x = Stage_avg, y = resid_old, color = "Q_resid")) +
+  geom_hline(aes(yintercept = mean(HQ_oldstorm$Q_abs_unc), color = "mean Q_abs_unc"), size = 1, show.legend = TRUE) +
+  geom_hline(aes(yintercept = -mean(HQ_oldstorm$Q_abs_unc), color = "mean Q_abs_unc"), size = 1, show.legend = TRUE) + 
+  geom_hline(aes(yintercept = mean(resid_old$resid_old), color = "mean Q_resid"), size = 1, show.legend = TRUE) + 
+  theme_bw() + xlab("Stage [cm]") + ylab("residuals [m3/s]") + scale_color_manual(name = "", values = cols)
+
+```
+
+##### New
+```{r resid_new, include = TRUE}
+cols <- c("Q_resid" = "black", "mean Q_abs_unc" = "grey","mean Q_resid" = "red")
+
+ggplot() + 
+  geom_line(data = resid_new, aes(x = Stage_avg, y = resid_new, color = "Q_resid")) +
+  geom_point(data = resid_new, aes(x = Stage_avg, y = resid_new, color = "Q_resid")) +
+  geom_hline(aes(yintercept = mean(HQ_newstorm$Q_abs_unc), color = "mean Q_abs_unc"), size = 1, show.legend = TRUE) +
+  geom_hline(aes(yintercept = -mean(HQ_newstorm$Q_abs_unc), color = "mean Q_abs_unc"), size = 1, show.legend = TRUE) + 
+  geom_hline(aes(yintercept = mean(resid_new$resid_new), color = "mean Q_resid"), size = 1, show.legend = TRUE) + 
+  theme_bw() + xlab("Stage [cm]") + ylab("residuals [m3/s]") + scale_color_manual(name = "", values = cols)
+
+```
+
