@@ -1,7 +1,7 @@
 ---
-title: "Assess stage-discharge data Chase usBT"
+title: "Assess stage-discharge data Stephanie Creek"
 author: "Maartje Korver"
-date: "September 16th, 2025"
+date: "July 15th 2026"
 output: html_document
 ---
 
@@ -22,10 +22,10 @@ library(readxl)
 library(glue)
 
 ## Set working directory
-knitr::opts_knit$set(root.dir = "K:/tire-toxin/data/RatingCurves")
+knitr::opts_knit$set(root.dir = "K:/Autosalt/rating_curves")
 
 ## Set stage location name, version, and previous version
-stage_name = "chase_usBT"
+stage_name = "Stephanie_ASUS"
 version = "v1"
 old_version = "v0"
 
@@ -77,11 +77,11 @@ resid_old <- resid_old %>%
 
 ```
 
-### Chase usBT -- version 1
+### Stephanie ASUS -- version 1
 
-_The plots in this document are for assessment of stage-discharge measurements and identification of rating curve shifts. For detailed measurement information see the metadata spreadsheet located at 'tire-toxin/data/RatingCurves/Metadata'_
+_The plots in this document are for assessment of stage-discharge measurements and identification of rating curve shifts. For detailed measurement information see the metadata spreadsheet located at 'Autosalt/rating_curves/Metadata'_
 
-This is rating curve version 1. The stage-discharge measurements taken in Nov 2024 were originally calculated with a different CF. Those measurements and a rating curve calculated from only those measurements are here displayed as "old" and named "v0". This provides a means to assess the rating curve shift caused by updated CF values. 
+This is rating curve version 1. ENTER NOTES HERE. 
 
 * `r nrow(HQ_newstorm)` new discharge measurements were taken since the last rating curve update, from `r (max(HQ_newstorm$Event_no)-min(HQ_newstorm$Event_no)+1)` different storm events.
 * Total number of discharge measurements = `r nrow(HQ)`

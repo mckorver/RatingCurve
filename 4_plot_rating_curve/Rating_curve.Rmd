@@ -1,7 +1,7 @@
 ---
-title: "Rating curve Chase usBT version 1"
+title: "Rating curve Stephanie Creek ASUS version 1"
 author: "Maartje Korver"
-date: "November 14th, 2025"
+date: "July 16th, 2026"
 output: html_document
 ---
 
@@ -40,11 +40,11 @@ source(glue("{github_folder}RatingCurve/assist_functions/CI_model_input.R"))
 source(glue("{github_folder}RatingCurve/assist_functions/CI.R"))
 
 ## Set stage location name and rating curve version
-stage_name = "chase_usBT"
+stage_name = "Stephanie_ASUS"
 version = "v1"
 
 ## Set working directory
-knitr::opts_knit$set(root.dir = "K:/tire-toxin/data/RatingCurves")
+knitr::opts_knit$set(root.dir = "K:/Autosalt/rating_curves")
 
 ```
 
@@ -52,9 +52,9 @@ knitr::opts_knit$set(root.dir = "K:/tire-toxin/data/RatingCurves")
 
 ## Load stage-discharge (meta)data
 HQ <- read_excel(glue("Metadata/{stage_name}_ratingcurve_metadata.xlsx"), sheet = glue("{version}"))
-HQ$Start_time <- strftime(HQ$Start_time, format="%H:%M:%S")
-HQ$End_time <- strftime(HQ$End_time, format="%H:%M:%S")
-HQ$Middle_peak_time <- strftime(HQ$Middle_peak_time, format="%H:%M:%S")
+#HQ$Start_time <- strftime(HQ$Start_time, format="%H:%M:%S")
+#HQ$End_time <- strftime(HQ$End_time, format="%H:%M:%S")
+#HQ$Middle_peak_time <- strftime(HQ$Middle_peak_time, format="%H:%M:%S")
 
 # Add column with absolute Q uncertainty. 
 # Filter measurements that are indicated as 'Y' under 'Final_rating_curve'
@@ -65,7 +65,7 @@ HQ <- HQ %>%
 
 ## Specify different dataframes for different shifts (if applicable). 
 HQ_rc1 <- HQ %>% 
-  filter(Shift %in% c(1, 2.1))
+  filter(Shift %in% c(0))
 ```
 ```{r load_data2, eval = FALSE, echo = FALSE, include=FALSE}
 HQ_rc2 <- HQ %>% 
@@ -100,7 +100,7 @@ The CFs used for measurements in November 2024 were determined in the lab and ar
 ```{r define_span1, include = TRUE}
 
 # Define potential span widths
-Rating_rc1 <- selectspan(HQ_rc1,0.3,0.5,0.7)
+Rating_rc1 <- selectspan(HQ_rc1,0.5,0.7,0.9)
 
 ggplotly(ggplot() +
   geom_pointrange(data = HQ_rc1, aes(x = Stage_avg, y = Q_meas, ymin = Q_meas - Q_abs_unc, ymax = Q_meas + Q_abs_unc, Label = ID), size = 1) +
@@ -135,20 +135,20 @@ ggplotly(ggplot() +
 
 Select the span width that does not overfit (span width too small) nor underfit (span width too large) the data.
 
-Span_a = 0.3  
-Span_b = 0.5  
-Span_c = 0.7  
+Span_a = 0.5  
+Span_b = 0.6  
+Span_c = 0.9  
 
-Span width chosen = **span_b**     
+Span width chosen = **span_c**     
 
 ```{r choose_span1, include = FALSE}
 ## Enter chosen span width (span_a, span_b or span_c)
 Rating_rc1 <- Rating_rc1 %>% 
-  filter(smoothed == 'span_b') %>% 
+  filter(smoothed == 'span_c') %>% 
   select(Stage_avg, Q_model)
 
 ## Enter span width value
-Span_rc1 <- 0.5
+Span_rc1 <- 0.9
 
 ```
 ```{r choose_span2, eval = FALSE, echo = FALSE, include = FALSE}
@@ -212,27 +212,27 @@ The extrapolation to minimum stage was based on a power law equation that was pl
 
 ```{r extrap1, include = TRUE}
 # extrap high Q
-h0=11.5 # Set the expected h0 (stage at which discharge is 0) in cm
+h0=7 # Set the expected h0 (stage at which discharge is 0) in cm
 HQ_high <- HQ_rc1 %>% 
   mutate(Stage_log = log(Stage_avg - h0)) %>% 
-  mutate(Q_log = log(Q_meas)) 
-  #filter(Stage_avg > 56)
+  mutate(Q_log = log(Q_meas)) %>%
+  filter(Stage_avg >= 30)
 model <- lm(Q_log ~ Stage_log, data = HQ_high)
 a = summary(model)$coefficients[1]
 b = summary(model)$coefficients[2]
-exp_high_rc1 = data.frame(Stage_avg = seq(from = min(Rating_interp_rc1$Stage_avg), to = 163.0, by = .1)) %>% 
+exp_high_rc1 = data.frame(Stage_avg = seq(from = min(Rating_interp_rc1$Stage_avg), to = 59.4, by = .1)) %>% 
   mutate(Q_model_exp_high = exp(a) * (Stage_avg-h0)^b)
 
 # extrap low Q
-h0=0 # Set the expected h0 (stage at which discharge is 0) in cm
+h0=-5 # Set the expected h0 (stage at which discharge is 0) in cm
 HQ_low <- HQ_rc1 %>% 
   mutate(Stage_log = log(Stage_avg - h0)) %>% 
   mutate(Q_log = log(Q_meas)) %>% 
-  filter(Stage_avg < 56)
+  filter(Stage_avg < 30)
 model <- lm(Q_log ~ Stage_log, data = HQ_low)
 a = summary(model)$coefficients[1]
 b = summary(model)$coefficients[2]
-exp_low_rc1 = data.frame(Stage_avg = seq(from = 3.0, to = max(Rating_interp_rc1$Stage_avg), by = .1)) %>% 
+exp_low_rc1 = data.frame(Stage_avg = seq(from = 12.2, to = max(Rating_interp_rc1$Stage_avg), by = .1)) %>% 
   mutate(Q_model_exp_low = exp(a) * (Stage_avg-h0)^b)
 
 remove(model,h0,a,b)
@@ -460,20 +460,20 @@ Results are stored in: __tire-toxin/data/RatingCurves__
 
 ```{r finish1, include=TRUE}
 ### TEMPORARY THIS IS TO CORRECT a FUNKY LOOKING CI at low STAGES!!!!!
-temp <- RatingCI_interp_extrap_rc1 %>% 
-  filter(Stage_avg == 11.0 | Stage_avg == 33.4) %>% 
-  select(Stage_avg, Max_CI)
-temp <- as.data.frame(approx(temp$Stage_avg, temp$Max_CI, method = "linear", n = ((max(temp$Stage_avg)*10 + 1)- (min(temp$Stage_avg)*10))))
-colnames(temp) <- c('Stage_avg','Max_CI2')
-temp <- temp %>% 
-  mutate(Stage_avg = round(Stage_avg, digits = 1))
-RatingCI_interp_extrap_rc1 <- RatingCI_interp_extrap_rc1 %>% 
-  mutate(Stage_avg = round(Stage_avg, digits = 1))
-merged <- merge(RatingCI_interp_extrap_rc1,temp,by = 'Stage_avg',all.x = T)
-merged <- merged %>% 
-  mutate(Max_CI = ifelse(is.na(Max_CI2),Max_CI,Max_CI2)) %>% 
-  select(-Max_CI2)
-RatingCI_interp_extrap_rc1 <- merged
+#temp <- RatingCI_interp_extrap_rc1 %>% 
+#  filter(Stage_avg == 11.0 | Stage_avg == 33.4) %>% 
+#  select(Stage_avg, Max_CI)
+#temp <- as.data.frame(approx(temp$Stage_avg, temp$Max_CI, method = "linear", n = ((max(temp$Stage_avg)*10 + 1)- #(min(temp$Stage_avg)*10))))
+#colnames(temp) <- c('Stage_avg','Max_CI2')
+#temp <- temp %>% 
+#  mutate(Stage_avg = round(Stage_avg, digits = 1))
+#RatingCI_interp_extrap_rc1 <- RatingCI_interp_extrap_rc1 %>% 
+#  mutate(Stage_avg = round(Stage_avg, digits = 1))
+#merged <- merge(RatingCI_interp_extrap_rc1,temp,by = 'Stage_avg',all.x = T)
+#merged <- merged %>% 
+#  mutate(Max_CI = ifelse(is.na(Max_CI2),Max_CI,Max_CI2)) %>% 
+#  select(-Max_CI2)
+#RatingCI_interp_extrap_rc1 <- merged
 
 ## Adapt watershed name and version number and write data
 write_csv(RatingCI_interp_extrap_rc1,glue("{stage_name}_ratingcurve_{version}.csv"))
