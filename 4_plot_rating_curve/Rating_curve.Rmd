@@ -40,11 +40,11 @@ source(glue("{github_folder}RatingCurve/assist_functions/CI_model_input.R"))
 source(glue("{github_folder}RatingCurve/assist_functions/CI.R"))
 
 ## Set stage location name and rating curve version
-stage_name = "Stephanie_ASUS"
+stage_name = "Chase_usBT"
 version = "v1"
 
 ## Set working directory
-knitr::opts_knit$set(root.dir = "K:/Autosalt/rating_curves")
+knitr::opts_knit$set(root.dir = "W:/tire-toxin/data/RatingCurves")
 
 ```
 
@@ -65,7 +65,7 @@ HQ <- HQ %>%
 
 ## Specify different dataframes for different shifts (if applicable). 
 HQ_rc1 <- HQ %>% 
-  filter(Shift %in% c(0))
+  filter(Shift %in% c(1))
 ```
 ```{r load_data2, eval = FALSE, echo = FALSE, include=FALSE}
 HQ_rc2 <- HQ %>% 
@@ -100,7 +100,7 @@ The CFs used for measurements in November 2024 were determined in the lab and ar
 ```{r define_span1, include = TRUE}
 
 # Define potential span widths
-Rating_rc1 <- selectspan(HQ_rc1,0.5,0.7,0.9)
+Rating_rc1 <- selectspan(HQ_rc1,0.3,0.5,0.7)
 
 ggplotly(ggplot() +
   geom_pointrange(data = HQ_rc1, aes(x = Stage_avg, y = Q_meas, ymin = Q_meas - Q_abs_unc, ymax = Q_meas + Q_abs_unc, Label = ID), size = 1) +
@@ -144,11 +144,11 @@ Span width chosen = **span_c**
 ```{r choose_span1, include = FALSE}
 ## Enter chosen span width (span_a, span_b or span_c)
 Rating_rc1 <- Rating_rc1 %>% 
-  filter(smoothed == 'span_c') %>% 
+  filter(smoothed == 'span_b') %>% 
   select(Stage_avg, Q_model)
 
 ## Enter span width value
-Span_rc1 <- 0.9
+Span_rc1 <- 0.5
 
 ```
 ```{r choose_span2, eval = FALSE, echo = FALSE, include = FALSE}
@@ -212,27 +212,27 @@ The extrapolation to minimum stage was based on a power law equation that was pl
 
 ```{r extrap1, include = TRUE}
 # extrap high Q
-h0=7 # Set the expected h0 (stage at which discharge is 0) in cm
+h0=11.5 # Set the expected h0 (stage at which discharge is 0) in cm
 HQ_high <- HQ_rc1 %>% 
   mutate(Stage_log = log(Stage_avg - h0)) %>% 
-  mutate(Q_log = log(Q_meas)) %>%
-  filter(Stage_avg >= 30)
+  mutate(Q_log = log(Q_meas))
+  #filter(Stage_avg >= 30)
 model <- lm(Q_log ~ Stage_log, data = HQ_high)
 a = summary(model)$coefficients[1]
 b = summary(model)$coefficients[2]
-exp_high_rc1 = data.frame(Stage_avg = seq(from = min(Rating_interp_rc1$Stage_avg), to = 59.4, by = .1)) %>% 
+exp_high_rc1 = data.frame(Stage_avg = seq(from = min(Rating_interp_rc1$Stage_avg), to = 163, by = .1)) %>% 
   mutate(Q_model_exp_high = exp(a) * (Stage_avg-h0)^b)
 
 # extrap low Q
-h0=-5 # Set the expected h0 (stage at which discharge is 0) in cm
+h0=0 # Set the expected h0 (stage at which discharge is 0) in cm
 HQ_low <- HQ_rc1 %>% 
   mutate(Stage_log = log(Stage_avg - h0)) %>% 
-  mutate(Q_log = log(Q_meas)) %>% 
-  filter(Stage_avg < 30)
+  mutate(Q_log = log(Q_meas)) 
+  #filter(Stage_avg < 30)
 model <- lm(Q_log ~ Stage_log, data = HQ_low)
 a = summary(model)$coefficients[1]
 b = summary(model)$coefficients[2]
-exp_low_rc1 = data.frame(Stage_avg = seq(from = 12.2, to = max(Rating_interp_rc1$Stage_avg), by = .1)) %>% 
+exp_low_rc1 = data.frame(Stage_avg = seq(from = 5, to = max(Rating_interp_rc1$Stage_avg), by = .1)) %>% 
   mutate(Q_model_exp_low = exp(a) * (Stage_avg-h0)^b)
 
 remove(model,h0,a,b)
@@ -476,8 +476,8 @@ Results are stored in: __tire-toxin/data/RatingCurves__
 #RatingCI_interp_extrap_rc1 <- merged
 
 ## Adapt watershed name and version number and write data
-write_csv(RatingCI_interp_extrap_rc1,glue("{stage_name}_ratingcurve_{version}.csv"))
-write_csv(HQ_rc1,glue("{stage_name}_stagedischarge_{version}.csv"))
+#write_csv(RatingCI_interp_extrap_rc1,glue("{stage_name}_ratingcurve_{version}.csv"))
+#write_csv(HQ_rc1,glue("{stage_name}_stagedischarge_{version}.csv"))
 
 # Re-organizing dataframe for plotting
 Q_meas <- cbind(HQ_rc1$Stage_avg,HQ_unc_rc1)
@@ -489,6 +489,28 @@ ggplotly(ggplot() +
   geom_pointrange(data = Q_meas, aes(x = Stage_avg, y = Q_meas, ymin = Q_min, ymax = Q_max), size = 1) +
   geom_line(data = RatingCI_interp_extrap_rc1, aes(x = Stage_avg, y = Q_model), colour = "#333333") +
   theme_bw() + xlab("Stage [cm]") + ylab("Discharge [m3/s]") + labs(title = glue("{stage_name} - Rating curve {version}")))
+
+# Save png of rating curve
+ggplot() + 
+  geom_ribbon(data = RatingCI_interp_extrap_rc1, aes(x = Stage_avg, ymin = Min_CI, ymax = Max_CI, fill = "95% CI")) +
+  geom_pointrange(data = Q_meas, aes(x = Stage_avg, y = Q_meas, ymin = Q_min, ymax = Q_max, colour = "Measured discharge"), size = 0.1) +
+  geom_line(data = RatingCI_interp_extrap_rc1, aes(x = Stage_avg, y = Q_model, colour = "Modelled discharge")) +
+  scale_x_continuous(breaks = c(seq(0,160,20))) +
+  scale_colour_manual(name = NULL,
+                      values = c("Measured discharge" = "black",
+                                 "Modelled discharge" = "#333333")) +
+  scale_fill_manual(name = NULL, values = c("95% CI" = "grey")) +
+  xlab("Site 1-2 Level (cm)") + 
+  ylab(expression(Discharge~(m^3/s))) + 
+  labs(title = glue("Rating Curve Kulwultun River")) +
+  theme_bw() +
+  theme(legend.position = c(0.2, 0.8),
+        legend.spacing.x = unit(0, "cm"),
+        legend.margin = margin(0, 0, 0, 0),
+        panel.grid = element_blank()) +
+  guides(colour = guide_legend(order = 1),
+       fill   = guide_legend(order = 2))
+ggsave("Chase_rc_v1.png", width = 5.5, height = 4)
 
 ```
 ```{r finish2, eval = FALSE, echo = FALSE, include=TRUE}

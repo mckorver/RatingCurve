@@ -1,7 +1,7 @@
 ---
 title: "Assess stage-discharge data Stephanie Creek"
 author: "Maartje Korver"
-date: "July 15th 2026"
+date: "December 16th 2026"
 output: html_document
 ---
 
@@ -34,7 +34,7 @@ old_version = "v0"
 ```{r load_data, include = FALSE}
 
 ## Load stage-discharge (meta)data
-HQ <- read_excel(glue("Metadata/{stage_name}_ratingcurve_metadata.xlsx"), sheet = glue("{version}"))
+HQ <- read_excel(glue("Metadata/{stage_name}_ratingcurve_metadata_noQremoved.xlsx"), sheet = glue("{version}"))
 
 ## Load the rating curve lookup table of the previous rating curve version.
 ratingcurve_old <- read_csv(glue("{stage_name}_ratingcurve_{old_version}.csv"))

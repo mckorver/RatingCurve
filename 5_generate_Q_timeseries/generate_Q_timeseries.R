@@ -88,7 +88,7 @@ plot1 = plot1[, Variable := Variable][Variable == "Stage_cm_corr", Variable := "
 plot1 = plot1[, Variable := Variable][Variable == "Q_model_m3s", Variable := "Discharge (m\u00b3/s)"]
 plot1 = plot1[, Variable := factor(Variable, levels = c("Water level (cm)","Discharge (m\u00b3/s)"))]
 
-ggplot(data = plot1) +
+ggplot(data = hQ) +
   geom_line(aes(x = Datetime, y = value, colour = Variable), linewidth = 1) +
   geom_ribbon(aes(x = Datetime, ymin = Q_95CI_lower, ymax = Q_95CI_upper), color = "grey", fill = "grey") +
   facet_grid(rows=vars(Variable), scales = 'free', switch = "y") +
@@ -121,3 +121,32 @@ ggplot(data = plot2) +
         axis.title.y = element_text(colour = "black", size = 20),
         axis.text = element_text(colour = "black", size = 18))
 ggsave(glue("K:/tire-toxin/figures/{stage_name}_hQ_{version}_example_dam_repares.png"))
+
+plot3 = copy(hQ)
+plot3 = plot3[,c(1:4)]
+plot3 = plot3[Datetime > as.POSIXct("2024-10-01") & Datetime < as.POSIXct("2025-11-01")]
+
+ggplot(data = plot3) +
+  geom_ribbon(aes(x = Datetime, ymin = Q_95CI_lower, ymax = Q_95CI_upper, fill = "95% CI")) +
+  geom_line(aes(x = Datetime, y = Q_model_m3s, colour = "Modelled discharge"), linewidth = 0.5) +
+  annotate("rect",
+           xmin = as.POSIXct(c("2024-12-05", "2025-01-29", "2025-09-27"), tz = "UTC"),
+           xmax = as.POSIXct(c("2024-12-08", "2025-02-01", "2025-09-30"), tz = "UTC"),
+           ymin = -Inf, ymax = Inf,
+           fill = "yellow", alpha = 0.3) +
+  scale_colour_manual(name = NULL,
+                    values = c("Modelled discharge" = "#333333")) +
+  scale_fill_manual(name = NULL, values = c("95% CI" = "grey")) +
+  scale_x_datetime(breaks = "2 months", date_labels = "%B %Y") +
+  scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.05))) +
+  xlab("") + 
+  ylab(expression(Discharge~(m^3/s))) + 
+  theme_bw() +
+  theme(legend.position = c(0.65, 0.8),
+        legend.spacing.x = unit(0, "cm"),
+        legend.margin = margin(0, 0, 0, 0),
+        axis.text.x = element_text(angle = 45, hjust = 1, size = 8),
+        panel.grid = element_blank()) +
+  guides(colour = guide_legend(order = 1),
+         fill   = guide_legend(order = 2))
+ggsave("Chase_Q_timeseries.png", width = 5.5, height = 4)              
